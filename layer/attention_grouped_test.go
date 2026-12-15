@@ -48,6 +48,7 @@ func TestGroupedQueryAttention(t *testing.T) {
 				}
 			}
 		}
+
 		input := variable.From(x.Data)
 		output := mha.First(input)
 		output.Backward()
@@ -55,6 +56,7 @@ func TestGroupedQueryAttention(t *testing.T) {
 			"output": output,
 			"input":  input.Grad,
 		}
+
 		for _, name := range []string{"Wq", "Wk", "Wv", "Wo"} {
 			grad := mha.Layers[name].(*L.LinearT).Parameters["w"].Grad
 			if name == "Wk" || name == "Wv" {
@@ -67,12 +69,16 @@ func TestGroupedQueryAttention(t *testing.T) {
 						}
 					}
 				}
+
 				grad = sum
 			}
+
 			result[name] = grad
 		}
+
 		return result
 	}
+
 	cases := []struct {
 		name    string
 		kvHeads int
@@ -104,8 +110,8 @@ func TestGroupedQueryAttention(t *testing.T) {
 				}
 			}
 		}
-		input := variable.From(x.Data)
 
+		input := variable.From(x.Data)
 		output := gqa.First(input)
 		output.Backward()
 
@@ -129,6 +135,7 @@ func TestGroupedQueryAttention_cache(t *testing.T) {
 	const E, H, K, D, B, C = 6, 4, 2, 2, 2, 6
 	l := L.GroupedQueryAttention(E, H, K, D, function.RoPE(10000, D, C))
 	x := variable.Randn([]int{B, C, E})
+
 	cases := []struct {
 		name      string
 		chunks    []int
@@ -148,6 +155,7 @@ func TestGroupedQueryAttention_cache(t *testing.T) {
 			wantShape: []int{B, K, C, D},
 		},
 	}
+
 	for _, c := range cases {
 		l.Eval()
 		var offset int
@@ -162,11 +170,12 @@ func TestGroupedQueryAttention_cache(t *testing.T) {
 					}
 				}
 			}
+
 			outputs = append(outputs, l.First(chunk))
 			offset += n
 		}
-		got := F.Concat(1)(outputs...)
 
+		got := F.Concat(1)(outputs...)
 		if !tensor.IsCloseAll(got.Data, c.want.Data, 1e-6, 1e-4) {
 			t.Errorf("%s: cached output mismatch", c.name)
 		}
@@ -185,6 +194,7 @@ func TestGroupedQueryAttention_cache(t *testing.T) {
 func TestGroupedQueryAttention_resetCache(t *testing.T) {
 	l := L.GroupedQueryAttention(6, 4, 2, 2, function.RoPE(10000, 2, 6))
 	x := variable.Randn([]int{2, 3, 6})
+
 	cases := []struct {
 		name        string
 		reset       func()
@@ -213,7 +223,6 @@ func TestGroupedQueryAttention_resetCache(t *testing.T) {
 	for _, c := range cases {
 		l.Eval()
 		l.First(x)
-
 		c.reset()
 
 		if key, value, offset, enabled := l.CacheState(); key != nil || value != nil || offset != 0 || enabled != c.wantEnabled {
