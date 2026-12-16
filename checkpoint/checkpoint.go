@@ -37,7 +37,7 @@ func (c *Checkpoint) Save(path string) error {
 	if err != nil {
 		return err
 	}
-	defer os.Remove(f.Name())
+	defer func() { _ = os.Remove(f.Name()) }()
 
 	s := state{
 		Model:     c.Model.State(),
@@ -65,7 +65,7 @@ func Load(path string, tokens []int) (*Checkpoint, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 
 	var s state
 	if err := gob.NewDecoder(f).Decode(&s); err != nil {

@@ -17,7 +17,7 @@ func ExampleCheckpoint_Save() {
 	if err != nil {
 		panic(err)
 	}
-	defer os.RemoveAll(dir)
+	defer func() { _ = os.RemoveAll(dir) }()
 
 	path := filepath.Join(dir, "run.gob")
 	tokens := []int{0, 1, 2, 3, 4, 5}
