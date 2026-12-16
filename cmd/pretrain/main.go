@@ -73,21 +73,22 @@ func main() {
 
 	tokens := dataloader.MustLoadTokens(tokensPath)
 
-	var run *checkpoint.Checkpoint
-	if resume {
-		cp, err := checkpoint.Load(checkpointPath, tokens)
-		if err != nil {
-			panic(err)
+	run, ok := func() (*checkpoint.Checkpoint, bool) {
+		if resume {
+			cp, err := checkpoint.Load(checkpointPath, tokens)
+			if err != nil {
+				panic(err)
+			}
+
+			if cp.Optimizer.Iter >= maxIters {
+				fmt.Printf("Already completed %d iterations.\n", cp.Optimizer.Iter)
+				return nil, false
+			}
+
+			return cp, true
 		}
 
-		if cp.Optimizer.Iter >= maxIters {
-			fmt.Printf("Already completed %d iterations.\n", cp.Optimizer.Iter)
-			return
-		}
-
-		run = cp
-	} else {
-		run = &checkpoint.Checkpoint{
+		return &checkpoint.Checkpoint{
 			Model: model.NewGPT(
 				vocabSize,
 				contextLen,
@@ -109,7 +110,11 @@ func main() {
 			},
 			Clip:    float32(clip),
 			MinLoss: 1.0,
-		}
+		}, true
+	}()
+
+	if !ok {
+		return
 	}
 
 	m := run.Model
@@ -191,7 +196,6 @@ func trainStep(run *checkpoint.Checkpoint) float32 {
 	hook.ClipGrad(run.Clip)(run.Model.Params())
 	run.Optimizer.Update(run.Model.Params())
 	run.Losses = append(run.Losses, loss.At())
-
 	return loss.At()
 }
 
