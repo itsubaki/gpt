@@ -13,6 +13,7 @@ type GPTState struct {
 	MaxContextLen int
 	EmbedDim      int
 	NumOfHeads    int
+	NumOfKVHeads  int
 	NumOfBlocks   int
 	Theta         float32
 	Params        map[string]*tensor.Tensor[float32]
