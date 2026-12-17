@@ -1,12 +1,23 @@
-package main
+package checkpoint_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/itsubaki/gpt/checkpoint"
 )
 
-func TestValidateCheckpointPath_invalid(t *testing.T) {
+func ExampleValidate() {
+	err := checkpoint.Validate("model.gob.checkpoint", "model.gob", "tokens.bin", "loss.csv")
+	fmt.Println(err)
+
+	// Output:
+	// <nil>
+}
+
+func TestValidate_invalid(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
 
@@ -69,13 +80,13 @@ func TestValidateCheckpointPath_invalid(t *testing.T) {
 	}
 
 	for _, c := range cases {
-		if err := validateCheckpointPath(c.path, "tokens", "model", "model.min", "loss.csv"); err == nil {
+		if err := checkpoint.Validate(c.path, "tokens", "model", "model.min", "loss.csv"); err == nil {
 			t.Errorf("%s: expected a path conflict", c.name)
 		}
 	}
 }
 
-func TestValidateCheckpointPath(t *testing.T) {
+func TestValidate(t *testing.T) {
 	t.Chdir(t.TempDir())
 	if err := os.Mkdir("runs", 0700); err != nil {
 		t.Fatal(err)
@@ -104,7 +115,7 @@ func TestValidateCheckpointPath(t *testing.T) {
 	}
 
 	for _, c := range cases {
-		if err := validateCheckpointPath(c.path, "tokens", "model", "model.min", "loss.csv"); err != nil {
+		if err := checkpoint.Validate(c.path, "tokens", "model", "model.min", "loss.csv"); err != nil {
 			t.Errorf("%s: %v", c.name, err)
 		}
 	}
