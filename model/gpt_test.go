@@ -5,6 +5,12 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"testing"
+
+	F "github.com/itsubaki/autograd/function"
+	"github.com/itsubaki/autograd/tensor"
+	"github.com/itsubaki/autograd/variable"
+	L "github.com/itsubaki/gpt/layer"
 
 	"github.com/itsubaki/gpt/model"
 )
@@ -229,4 +235,128 @@ func ExampleGPT_Save() {
 	// norm.gamma [384]
 	// unembed.w [384 1000]
 	// unembed.w [384 1000]
+}
+
+func ExampleWithKVHeads() {
+	m := model.NewGPT(32, 8, 16, 4, 2, 10000, model.WithKVHeads(2))
+	fmt.Println(m.NumOfHeads, m.NumOfKVHeads)
+	fmt.Println(m.Params()["block[0].attn.Wk.w"].Shape())
+
+	// Output:
+	// 4 2
+	// [16 8]
+}
+
+func TestGPT_kvHeads(t *testing.T) {
+	ids := variable.New(1, 2, 3).Reshape(1, 3)
+	mha := model.NewGPT(16, 8, 8, 4, 2, 10000)
+	explicitMHA := model.NewGPT(16, 8, 8, 4, 2, 10000, model.WithKVHeads(4))
+	gqa := model.NewGPT(16, 8, 8, 4, 2, 10000, model.WithKVHeads(2))
+	mqa := model.NewGPT(16, 8, 8, 4, 2, 10000, model.WithKVHeads(1))
+
+	cases := []struct {
+		name      string
+		model     *model.GPT
+		wantHeads int
+		wantShape []int
+		wantGQA   bool
+		want      *variable.Variable
+	}{
+		{
+			name:      "defaultMHA",
+			model:     mha,
+			wantHeads: 4,
+			wantShape: []int{8, 8},
+			wantGQA:   false,
+			want:      mha.Forward(ids),
+		},
+		{
+			name:      "explicitMHA",
+			model:     explicitMHA,
+			wantHeads: 4,
+			wantShape: []int{8, 8},
+			wantGQA:   false,
+			want:      explicitMHA.Forward(ids),
+		},
+		{
+			name:      "groupedQuery",
+			model:     gqa,
+			wantHeads: 2,
+			wantShape: []int{8, 4},
+			wantGQA:   true,
+			want:      gqa.Forward(ids),
+		},
+		{
+			name:      "multiQuery",
+			model:     mqa,
+			wantHeads: 1,
+			wantShape: []int{8, 2},
+			wantGQA:   true,
+			want:      mqa.Forward(ids),
+		},
+	}
+
+	for _, c := range cases {
+		var buf bytes.Buffer
+		if err := c.model.Save(&buf); err != nil {
+			t.Fatalf("%s: save: %v", c.name, err)
+		}
+
+		m, err := model.NewGPTFrom(&buf)
+		if err != nil {
+			t.Fatalf("%s: load: %v", c.name, err)
+		}
+
+		if m.NumOfKVHeads != c.wantHeads {
+			t.Errorf("%s: KV heads = %d, want %d", c.name, m.NumOfKVHeads, c.wantHeads)
+		}
+
+		if !reflect.DeepEqual(m.State(), c.model.State()) {
+			t.Errorf("%s: state changed after save/load", c.name)
+		}
+
+		for b := range m.Blocks() {
+			if _, ok := b.Layers["attn"].(*L.GroupedQueryAttentionT); ok != c.wantGQA {
+				t.Errorf("%s: unexpected attention type %T", c.name, b.Layers["attn"])
+			}
+
+			for _, name := range []string{"Wk", "Wv"} {
+				if got := b.Layers["attn"].Params()[name+".w"].Shape(); !slices.Equal(got, c.wantShape) {
+					t.Errorf("%s: %s shape = %v, want %v", c.name, name, got, c.wantShape)
+				}
+			}
+		}
+
+		got := m.Forward(ids)
+		got.Backward()
+		if !tensor.IsCloseAll(got.Data, c.want.Data) {
+			t.Errorf("%s: loaded output mismatch", c.name)
+		}
+
+		for name, p := range m.Params() {
+			if p.Grad == nil || !slices.Equal(p.Grad.Shape(), p.Shape()) {
+				t.Errorf("%s: missing or invalid gradient for %s", c.name, name)
+			}
+		}
+
+		m.Eval()
+		var outputs []*variable.Variable
+		for _, id := range []float32{1, 2, 3} {
+			outputs = append(outputs, m.Forward(variable.New(id).Reshape(1, 1)))
+		}
+
+		if got := F.Concat(1)(outputs...); !tensor.IsCloseAll(got.Data, c.want.Data, 1e-6, 1e-4) {
+			t.Errorf("%s: cached output mismatch", c.name)
+		}
+
+		m.ClearCache()
+		if got := m.Forward(ids); !tensor.IsCloseAll(got.Data, c.want.Data) {
+			t.Errorf("%s: output after clearing cache mismatch", c.name)
+		}
+
+		m.Train()
+		if got := m.Forward(ids); !tensor.IsCloseAll(got.Data, c.want.Data) {
+			t.Errorf("%s: training output mismatch", c.name)
+		}
+	}
 }

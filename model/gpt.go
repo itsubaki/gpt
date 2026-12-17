@@ -18,6 +18,7 @@ var _ O.Model = (*GPT)(nil)
 
 var (
 	_ M.Layer = (*L.MultiHeadAttentionT)(nil)
+	_ M.Layer = (*L.GroupedQueryAttentionT)(nil)
 	_ M.Layer = (*L.BlockT)(nil)
 	_ M.Layer = (*L.EmbeddingsT)(nil)
 	_ M.Layer = (*L.FFNT)(nil)
@@ -32,9 +33,21 @@ type GPT struct {
 	MaxContextLen int
 	EmbedDim      int
 	NumOfHeads    int
+	NumOfKVHeads  int
 	NumOfBlocks   int
 	Theta         float32
 	M.Model
+}
+
+type GPTOption func(*GPT)
+
+// WithKVHeads sets the number of KV heads. It must be positive and divide
+// NumOfHeads. These conditions are not checked. By default, NumOfHeads KV
+// heads are used (multi-head attention).
+func WithKVHeads(n int) GPTOption {
+	return func(m *GPT) {
+		m.NumOfKVHeads = n
+	}
 }
 
 func NewGPT(
@@ -44,14 +57,20 @@ func NewGPT(
 	numOfHeads int,
 	numOfBlocks int,
 	theta float32,
+	options ...GPTOption,
 ) *GPT {
 	gpt := &GPT{
 		VocabSize:     vocabSize,
 		MaxContextLen: maxContextLen,
 		EmbedDim:      embedDim,
 		NumOfHeads:    numOfHeads,
+		NumOfKVHeads:  numOfHeads,
 		NumOfBlocks:   numOfBlocks,
 		Theta:         theta,
+	}
+
+	for _, option := range options {
+		option(gpt)
 	}
 
 	// Layers
@@ -63,7 +82,7 @@ func NewGPT(
 	headDim := int(embedDim / numOfHeads)
 	rope := function.RoPE(theta, headDim, maxContextLen)
 	for i := range numOfBlocks {
-		gpt.Add(newBlock(i, embedDim, numOfHeads, rope))
+		gpt.Add(newBlock(i, embedDim, numOfHeads, gpt.NumOfKVHeads, rope))
 	}
 
 	return gpt
@@ -123,8 +142,8 @@ func (m *GPT) Blocks() iter.Seq[*L.BlockT] {
 	}
 }
 
-func newBlock(i int, embedDim, numOfHeads int, rope function.RoPEFunc) (string, *L.BlockT) {
-	return fmt.Sprintf("block[%d]", i), L.Block(embedDim, numOfHeads, rope)
+func newBlock(i int, embedDim, numOfHeads, numOfKVHeads int, rope function.RoPEFunc) (string, *L.BlockT) {
+	return fmt.Sprintf("block[%d]", i), L.Block(embedDim, numOfHeads, numOfKVHeads, rope)
 }
 
 func NewGPTFrom(r io.Reader) (*GPT, error) {
@@ -137,6 +156,12 @@ func NewGPTFrom(r io.Reader) (*GPT, error) {
 }
 
 func NewGPTFromState(s *GPTState) (*GPT, error) {
+	// States saved before KV head configuration use multi-head attention.
+	numOfKVHeads := s.NumOfKVHeads
+	if numOfKVHeads == 0 {
+		numOfKVHeads = s.NumOfHeads
+	}
+
 	m := NewGPT(
 		s.VocabSize,
 		s.MaxContextLen,
@@ -144,6 +169,7 @@ func NewGPTFromState(s *GPTState) (*GPT, error) {
 		s.NumOfHeads,
 		s.NumOfBlocks,
 		s.Theta,
+		WithKVHeads(numOfKVHeads),
 	)
 
 	for k, v := range s.Params {
@@ -177,6 +203,7 @@ func (m *GPT) State() *GPTState {
 		MaxContextLen: m.MaxContextLen,
 		EmbedDim:      m.EmbedDim,
 		NumOfHeads:    m.NumOfHeads,
+		NumOfKVHeads:  m.NumOfKVHeads,
 		NumOfBlocks:   m.NumOfBlocks,
 		Theta:         m.Theta,
 		Params:        params,
