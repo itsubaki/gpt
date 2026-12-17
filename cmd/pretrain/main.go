@@ -73,7 +73,7 @@ func main() {
 
 	tokens := dataloader.MustLoadTokens(tokensPath)
 
-	run, ok := func() (*checkpoint.Checkpoint, bool) {
+	run, completed := func() (*checkpoint.Checkpoint, bool) {
 		if resume {
 			cp, err := checkpoint.Load(checkpointPath, tokens)
 			if err != nil {
@@ -81,11 +81,10 @@ func main() {
 			}
 
 			if cp.Optimizer.Iter >= maxIters {
-				fmt.Printf("Already completed %d iterations.\n", cp.Optimizer.Iter)
-				return nil, false
+				return nil, true
 			}
 
-			return cp, true
+			return cp, false
 		}
 
 		return &checkpoint.Checkpoint{
@@ -110,10 +109,11 @@ func main() {
 			},
 			Clip:    float32(clip),
 			MinLoss: 1.0,
-		}, true
+		}, false
 	}()
 
-	if !ok {
+	if completed {
+		fmt.Printf("Already completed %d iterations.\n", maxIters)
 		return
 	}
 
@@ -148,7 +148,7 @@ func main() {
 
 	// training loop
 	for i := run.Optimizer.Iter; i < maxIters; i++ {
-		loss := trainStep(run)
+		loss := TrainStep(run)
 
 		// flush loss
 		if err := write(w, i, loss); err != nil {
@@ -179,7 +179,8 @@ func main() {
 	fmt.Println()
 }
 
-func trainStep(run *checkpoint.Checkpoint) float32 {
+// TrainStep trains on the next batch and records and returns its loss.
+func TrainStep(run *checkpoint.Checkpoint) float32 {
 	// batch
 	x, y := run.Loader.Batch()
 
