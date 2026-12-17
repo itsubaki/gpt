@@ -98,6 +98,7 @@ Pre-Training 100%|████████████████████�
 
 Pre-training saves a checkpoint every 100 iterations and at the end of training.
 The default path is `<model-path>.checkpoint`. Use `--checkpoint-path` to choose another file.
+Keep the checkpoint separate from the token file, model outputs, and `loss.csv`.
 
 ```shell
 % go run ./cmd/pretrain --resume --max-iters 30000
@@ -125,6 +126,8 @@ print(a, b)
 ```
 
 ## Supervised Fine-Tuning (SFT)
+
+SFT uses the maximum context length stored in the pretrained model.
 
 ```shell
 %  make sft

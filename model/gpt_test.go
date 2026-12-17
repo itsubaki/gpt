@@ -360,3 +360,73 @@ func TestGPT_kvHeads(t *testing.T) {
 		}
 	}
 }
+
+func ExampleNewGPTFromState() {
+	m := model.NewGPT(16, 8, 8, 2, 1, 10000)
+	state := m.State()
+
+	restored, err := model.NewGPTFromState(state)
+	if err != nil {
+		panic(err)
+	}
+
+	fmt.Println(restored.VocabSize, restored.MaxContextLen)
+
+	// Output:
+	// 16 8
+}
+
+func TestNewGPTFromState_invalid(t *testing.T) {
+	cases := []struct {
+		name   string
+		change func(*model.GPTState)
+		want   string
+	}{
+		{
+			name: "missing",
+			change: func(s *model.GPTState) {
+				delete(s.Params, "embed.w")
+			},
+			want: "missing parameter embed.w",
+		},
+		{
+			name: "nil",
+			change: func(s *model.GPTState) {
+				s.Params["embed.w"] = nil
+			},
+			want: "missing parameter embed.w",
+		},
+		{
+			name: "wrongShape",
+			change: func(s *model.GPTState) {
+				s.Params["embed.w"] = tensor.Zeros[float32](8, 16)
+			},
+			want: "parameter embed.w has shape [8 16], want [16 8]",
+		},
+		{
+			name: "extra",
+			change: func(s *model.GPTState) {
+				s.Params["extra"] = s.Params["embed.w"]
+			},
+			want: "parameter extra not found",
+		},
+		{
+			name: "replaced",
+			change: func(s *model.GPTState) {
+				s.Params["extra"] = s.Params["embed.w"]
+				delete(s.Params, "embed.w")
+			},
+			want: "missing parameter embed.w",
+		},
+	}
+
+	for _, c := range cases {
+		m := model.NewGPT(16, 8, 8, 2, 1, 10000)
+		state := m.State()
+		c.change(state)
+
+		if _, err := model.NewGPTFromState(state); err == nil || err.Error() != c.want {
+			t.Errorf("%s: got %v, want %s", c.name, err, c.want)
+		}
+	}
+}

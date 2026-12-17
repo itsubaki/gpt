@@ -89,13 +89,8 @@ func Load(path string, tokens []int) (*Checkpoint, error) {
 		return nil, err
 	}
 
-	for name := range m.Params() {
-		p := s.Model.Params[name]
-		if p == nil {
-			return nil, fmt.Errorf("missing parameter %s", name)
-		}
-
-		if s.Optimizer.Iter > 0 {
+	if s.Optimizer.Iter > 0 {
+		for name, p := range s.Model.Params {
 			first, second := s.Optimizer.Ms[name], s.Optimizer.Vs[name]
 			if first == nil || second == nil || !slices.Equal(first.Shape, p.Shape) || !slices.Equal(second.Shape, p.Shape) {
 				return nil, fmt.Errorf("invalid AdamW moments for %s", name)
