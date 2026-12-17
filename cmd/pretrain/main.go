@@ -73,7 +73,7 @@ func main() {
 
 	tokens := dataloader.MustLoadTokens(tokensPath)
 
-	run, ok := func() (*checkpoint.Checkpoint, bool) {
+	run, done := func() (*checkpoint.Checkpoint, bool) {
 		if resume {
 			cp, err := checkpoint.Load(checkpointPath, tokens)
 			if err != nil {
@@ -112,7 +112,7 @@ func main() {
 		}, false
 	}()
 
-	if ok {
+	if done {
 		fmt.Printf("Already completed %d iterations.\n", maxIters)
 		return
 	}
