@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"iter"
+	"slices"
 
 	"github.com/itsubaki/autograd/layer"
 	M "github.com/itsubaki/autograd/model"
@@ -172,13 +173,24 @@ func NewGPTFromState(s *GPTState) (*GPT, error) {
 		WithKVHeads(numOfKVHeads),
 	)
 
-	for k, v := range s.Params {
-		if p, ok := m.Params()[k]; ok {
-			p.Data = v
-			continue
+	params := m.Params()
+	for k, p := range params {
+		v := s.Params[k]
+		if v == nil {
+			return nil, fmt.Errorf("missing parameter %s", k)
 		}
 
-		return nil, fmt.Errorf("parameter %s not found", k)
+		if !slices.Equal(v.Shape, p.Shape()) {
+			return nil, fmt.Errorf("parameter %s has shape %v, want %v", k, v.Shape, p.Shape())
+		}
+
+		p.Data = v
+	}
+
+	for k := range s.Params {
+		if _, ok := params[k]; !ok {
+			return nil, fmt.Errorf("parameter %s not found", k)
+		}
 	}
 
 	return m, nil

@@ -11,6 +11,7 @@ import (
 	"github.com/itsubaki/autograd/hook"
 	"github.com/itsubaki/autograd/math"
 	"github.com/itsubaki/autograd/optimizer"
+	"github.com/itsubaki/gpt/checkpoint"
 	"github.com/itsubaki/gpt/dataloader"
 	"github.com/itsubaki/gpt/model"
 	"github.com/itsubaki/gpt/progress"
@@ -22,7 +23,8 @@ func main() {
 	var theta, learningRate, beta1, beta2, weightDecay, clip float64
 	var maxIters, batchSize int
 	var tokensPath, modelPath string
-	var usePProf bool
+	var usePProf, resume bool
+	var checkpointPath string
 	flag.IntVar(&vocabSize, "vocab-size", 1000, "vocabulary size")
 	flag.IntVar(&contextLen, "context-len", 256, "maximum context length")
 	flag.IntVar(&embedDim, "embed-dim", 384, "embedding dimension")
@@ -39,7 +41,21 @@ func main() {
 	flag.StringVar(&tokensPath, "tokens-path", "testdata/tiny_codes.bin", "path to the tokens gob file")
 	flag.StringVar(&modelPath, "model-path", "testdata/model_gpt.gob", "path to the model gob file")
 	flag.BoolVar(&usePProf, "pprof", false, "enable pprof")
+	flag.StringVar(&checkpointPath, "checkpoint-path", "", "training checkpoint (default <model-path>.checkpoint)")
+	flag.BoolVar(&resume, "resume", false, "resume from the training checkpoint")
 	flag.Parse()
+
+	if checkpointPath == "" {
+		checkpointPath = modelPath + ".checkpoint"
+	}
+
+	paths := []string{tokensPath, modelPath, modelPath + ".min", "loss.csv"}
+	if usePProf {
+		paths = append(paths, "cpu.prof")
+	}
+	if err := checkpoint.Validate(checkpointPath, paths...); err != nil {
+		panic(err)
+	}
 
 	if usePProf {
 		fmt.Println("Starting CPU profiling...")
@@ -59,16 +75,53 @@ func main() {
 		defer pprof.StopCPUProfile()
 	}
 
-	// model
-	m := model.NewGPT(
-		vocabSize,
-		contextLen,
-		embedDim,
-		numOfHeads,
-		numOfBlocks,
-		float32(theta),
-	)
+	tokens := dataloader.MustLoadTokens(tokensPath)
 
+	run, done := func() (*checkpoint.Checkpoint, bool) {
+		if resume {
+			cp, err := checkpoint.Load(checkpointPath, tokens)
+			if err != nil {
+				panic(err)
+			}
+
+			if cp.Optimizer.Iter >= maxIters {
+				return nil, true
+			}
+
+			return cp, false
+		}
+
+		return &checkpoint.Checkpoint{
+			Model: model.NewGPT(
+				vocabSize,
+				contextLen,
+				embedDim,
+				numOfHeads,
+				numOfBlocks,
+				float32(theta),
+			),
+			Optimizer: &optimizer.AdamW{
+				Alpha:       float32(learningRate),
+				Beta1:       float32(beta1),
+				Beta2:       float32(beta2),
+				WeightDecay: float32(weightDecay),
+			},
+			Loader: &dataloader.DataLoader{
+				BatchSize: batchSize,
+				Shuffle:   true,
+				Dataset:   dataloader.NewTokenDataset(tokens, contextLen),
+			},
+			Clip:    float32(clip),
+			MinLoss: 1.0,
+		}, false
+	}()
+
+	if done {
+		fmt.Printf("Already completed %d iterations.\n", maxIters)
+		return
+	}
+
+	m := run.Model
 	fmt.Println("model parameters:")
 	fmt.Println(" VocabSize    :", m.VocabSize)
 	fmt.Println(" MaxContextLen:", m.MaxContextLen)
@@ -76,24 +129,6 @@ func main() {
 	fmt.Println(" NumOfHeads   :", m.NumOfHeads)
 	fmt.Println(" NumOfBlocks  :", m.NumOfBlocks)
 	fmt.Println(" Params.Size  :", m.Params().Size())
-
-	// optimizer
-	optim := &optimizer.AdamW{
-		Alpha:       float32(learningRate),
-		Beta1:       float32(beta1),
-		Beta2:       float32(beta2),
-		WeightDecay: float32(weightDecay),
-	}
-
-	// dataloader
-	loader := &dataloader.DataLoader{
-		BatchSize: batchSize,
-		Shuffle:   true,
-		Dataset: dataloader.NewTokenDataset(
-			dataloader.MustLoadTokens(tokensPath),
-			contextLen,
-		),
-	}
 
 	// save loss to csv
 	f, err := os.Create("loss.csv")
@@ -104,60 +139,69 @@ func main() {
 
 	w := csv.NewWriter(f)
 	defer w.Flush()
+	// Discard rows from iterations after the last successful checkpoint.
+	for i, loss := range run.Losses {
+		if err := write(w, i, loss); err != nil {
+			panic(err)
+		}
+	}
 
 	// progress bar
 	bar := progress.NewProgressBar("Pre-Training", maxIters, os.Stdout)
-	bar.Update(0)
+	bar.Update(run.Optimizer.Iter)
 
 	// training loop
-	var minLoss float32 = 1.0
-	for i := range maxIters {
-		// batch
-		x, y := loader.Batch()
-
-		// forward
-		logits := m.Forward(x)
-		loss := F.CrossEntropy(
-			F.Reshape(-1, logits.Size(-1))(logits), // (B, C, V) -> (B*C, V)
-			F.Reshape(-1)(y),                       // (B, C) -> (B*C)
-		)
-
-		// backward and update
-		m.Cleargrads()
-		loss.Backward()
-		hook.ClipGrad(float32(clip))(m.Params())
-		optim.Update(m.Params())
+	for i := run.Optimizer.Iter; i < maxIters; i++ {
+		loss := TrainStep(run)
 
 		// flush loss
-		if err := write(w, i, loss.At()); err != nil {
+		if err := write(w, i, loss); err != nil {
 			panic(err)
 		}
 
-		// model checkpoint
-		if i%100 == 0 {
+		if loss < run.MinLoss {
+			if err := save(modelPath+".min", m); err != nil {
+				panic(err)
+			}
+
+			run.MinLoss = loss
+		}
+
+		if (i+1)%100 == 0 || i+1 == maxIters {
+			if err := run.Save(checkpointPath); err != nil {
+				panic(err)
+			}
 			if err := save(modelPath, m); err != nil {
 				panic(err)
 			}
 		}
 
-		if loss.At() < minLoss {
-			if err := save(modelPath+".min", m); err != nil {
-				panic(err)
-			}
-
-			minLoss = loss.At()
-		}
-
 		// update progress bar
-		bar.Update(i+1, fmt.Sprintf("loss=%.4f(ppl=%.4f)", loss.At(), math.Exp(loss.At())))
-	}
-
-	// save final model
-	if err := save(modelPath, m); err != nil {
-		panic(err)
+		bar.Update(i+1, fmt.Sprintf("loss=%.4f(ppl=%.4f)", loss, math.Exp(loss)))
 	}
 
 	fmt.Println()
+}
+
+// TrainStep trains on the next batch and records and returns its loss.
+func TrainStep(run *checkpoint.Checkpoint) float32 {
+	// batch
+	x, y := run.Loader.Batch()
+
+	// forward
+	logits := run.Model.Forward(x)
+	loss := F.CrossEntropy(
+		F.Reshape(-1, logits.Size(-1))(logits), // (B, C, V) -> (B*C, V)
+		F.Reshape(-1)(y),                       // (B, C) -> (B*C)
+	)
+
+	// backward and update
+	run.Model.Cleargrads()
+	loss.Backward()
+	hook.ClipGrad(run.Clip)(run.Model.Params())
+	run.Optimizer.Update(run.Model.Params())
+	run.Losses = append(run.Losses, loss.At())
+	return loss.At()
 }
 
 func write(w *csv.Writer, iter int, loss float32) error {

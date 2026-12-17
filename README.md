@@ -96,6 +96,19 @@ go run cmd/pretrain/main.go
 Pre-Training 100%|██████████████████████████████| 20000/20000
 ```
 
+Pre-training saves a checkpoint every 100 iterations and at the end of training.
+The default path is `<model-path>.checkpoint`. Use `--checkpoint-path` to choose another file.
+Keep the checkpoint separate from the token file, model outputs, and `loss.csv`.
+
+```shell
+% go run ./cmd/pretrain --resume --max-iters 30000
+```
+
+Use the same token file. The checkpoint supplies the model configuration, weights,
+AdamW state, gradient clipping threshold, batch size, and shuffle position.
+Resuming rebuilds `loss.csv` from the saved history and trains up to
+`--max-iters` total iterations, including completed iterations.
+
 <img src="https://raw.githubusercontent.com/itsubaki/gpt/refs/heads/images/loss.png">
 
 ```shell
@@ -113,6 +126,8 @@ print(a, b)
 ```
 
 ## Supervised Fine-Tuning (SFT)
+
+SFT uses the maximum context length stored in the pretrained model.
 
 ```shell
 %  make sft

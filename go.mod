@@ -2,4 +2,4 @@ module github.com/itsubaki/gpt
 
 go 1.26.1
 
-require github.com/itsubaki/autograd v0.0.9-0.20261121131550-062410972852
+require github.com/itsubaki/autograd v0.0.10-0.20261217182816-1bb8f1794022
