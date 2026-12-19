@@ -53,6 +53,7 @@ func main() {
 	if usePProf {
 		paths = append(paths, "cpu.prof")
 	}
+
 	if err := checkpoint.Validate(checkpointPath, paths...); err != nil {
 		panic(err)
 	}
@@ -75,9 +76,8 @@ func main() {
 		defer pprof.StopCPUProfile()
 	}
 
-	tokens := dataloader.MustLoadTokens(tokensPath)
-
 	run, done := func() (*checkpoint.Checkpoint, bool) {
+		tokens := dataloader.MustLoadTokens(tokensPath)
 		if resume {
 			cp, err := checkpoint.Load(checkpointPath, tokens)
 			if err != nil {
@@ -171,6 +171,7 @@ func main() {
 			if err := run.Save(checkpointPath); err != nil {
 				panic(err)
 			}
+
 			if err := save(modelPath, m); err != nil {
 				panic(err)
 			}
