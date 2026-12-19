@@ -19,7 +19,7 @@ import (
 
 func main() {
 	// parameters
-	var vocabSize, contextLen, embedDim, numOfHeads, numOfBlocks int
+	var vocabSize, contextLen, embedDim, numOfHeads, numOfBlocks, numOfKVHeads int
 	var theta, learningRate, beta1, beta2, weightDecay, clip float64
 	var maxIters, batchSize int
 	var tokensPath, modelPath string
@@ -30,6 +30,7 @@ func main() {
 	flag.IntVar(&embedDim, "embed-dim", 384, "embedding dimension")
 	flag.IntVar(&numOfHeads, "num-of-heads", 6, "number of heads")
 	flag.IntVar(&numOfBlocks, "num-of-blocks", 6, "number of blocks")
+	flag.IntVar(&numOfKVHeads, "num-of-kv-heads", 6, "number of key/value heads")
 	flag.Float64Var(&theta, "theta", 10000, "theta for RoPE")
 	flag.Float64Var(&learningRate, "learning-rate", 3e-4, "learning rate")
 	flag.Float64Var(&beta1, "beta1", 0.9, "beta1 for AdamW optimizer")
@@ -99,6 +100,7 @@ func main() {
 				numOfHeads,
 				numOfBlocks,
 				float32(theta),
+				model.WithKVHeads(numOfKVHeads),
 			),
 			Optimizer: &optimizer.AdamW{
 				Alpha:       float32(learningRate),
@@ -128,6 +130,7 @@ func main() {
 	fmt.Println(" EmbedDim     :", m.EmbedDim)
 	fmt.Println(" NumOfHeads   :", m.NumOfHeads)
 	fmt.Println(" NumOfBlocks  :", m.NumOfBlocks)
+	fmt.Println(" NumOfKVHeads :", m.NumOfKVHeads)
 	fmt.Println(" Params.Size  :", m.Params().Size())
 
 	// save loss to csv
