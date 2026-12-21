@@ -44,6 +44,7 @@ func (l *DataLoader) Reset() {
 	if l.epoch == 0 && l.Shuffle {
 		l.seed = rand.Uint64()
 	}
+
 	l.epoch++
 	l.resetIndices()
 	l.idx = 0
