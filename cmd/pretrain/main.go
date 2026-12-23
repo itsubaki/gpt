@@ -151,7 +151,7 @@ func main() {
 
 	// progress bar
 	bar := progress.NewProgressBar("Pre-Training", maxIters, os.Stdout)
-	bar.Update(run.Optimizer.Iter)
+	bar.Resume(run.Optimizer.Iter)
 
 	// training loop
 	for i := run.Optimizer.Iter; i < maxIters; i++ {
