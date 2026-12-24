@@ -88,8 +88,6 @@ go run cmd/tokenize/main.go --text 'def is_prime(n: int) -> bool: return n >= 2 
 "def"(304) " is"(381) "_"( 95) "prime"(973) "("( 40) "n"(110) ":"( 58) " int"(871) ")"( 41) " -"(447) ">"( 62) " b"(345) "o"(111) "ol"(419) ":"( 58) " return"(307) " n"(291) " >"(538) "="( 61) " 2"(371) " and"(411) " all"(895) "("( 40) "n"(110) " %"(596) " i"(274) " for"(318) " i"(274) " in"(290) " range"(393) "("( 40) "2"( 50) ","( 44) " int"(871) "("( 40) "n"(110) "**"(923) "0"( 48) "."( 46) "5"( 53) ")"( 41) " +"(347) " 1"(314) "))"(379)
 ```
 
-Newly trained BPE rules match CodeBot on `tiny_codes.txt` (743 merges and 2,677,398 token IDs). Existing Go checkpoints require their original merge rules. Loading an unversioned rules file selects the original whitespace handling.
-
 ## Pre-Training
 
 ```shell

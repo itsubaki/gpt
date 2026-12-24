@@ -8,20 +8,6 @@ import (
 	"github.com/itsubaki/gpt/tokenizer"
 )
 
-func TestPreTokenizeWhitespace(t *testing.T) {
-	for input, want := range map[string][]string{
-		"    return x":       {"   ", " return", " x"},
-		"\n    print(x)\n  ": {"\n   ", " print", "(", "x", ")", "\n  "},
-		"\t\tfoo":            {"\t", "\t", "foo"},
-		"\u3000\u3000猫":      {"\u3000", "\u3000", "猫"},
-		"  's":               {" ", " '", "s"},
-	} {
-		if got := tokenizer.PreTokenize(input); !slices.Equal(got, want) {
-			t.Errorf("%q: got %q, want %q", input, got, want)
-		}
-	}
-}
-
 func ExamplePreTokenize() {
 	// p30
 	sample := "Hello! I'm fine."
@@ -44,4 +30,43 @@ func ExamplePreTokenize_hello() {
 
 	// Output:
 	// [Say][ hello][!][ Why][ hello][?][ Just][ hello][.]
+}
+
+func TestPreTokenize(t *testing.T) {
+	cases := []struct {
+		input string
+		want  []string
+	}{
+		{
+			input: "return x",
+			want:  []string{"return", " x"},
+		},
+		{
+			input: "    return x",
+			want:  []string{"   ", " return", " x"},
+		},
+		{
+			input: "\n    print(x)\n  ",
+			want:  []string{"\n   ", " print", "(", "x", ")", "\n  "},
+		},
+		{
+			input: "\t\tfoo",
+			want:  []string{"\t", "\t", "foo"},
+		},
+		{
+			input: "\u3000\u3000猫",
+			want:  []string{"\u3000", "\u3000", "猫"},
+		},
+		{
+			input: "  's",
+			want:  []string{" ", " '", "s"},
+		},
+	}
+
+	for _, c := range cases {
+		got := tokenizer.PreTokenize(c.input)
+		if !slices.Equal(got, c.want) {
+			t.Errorf("PreTokenize(%q) = %q, want %q", c.input, got, c.want)
+		}
+	}
 }

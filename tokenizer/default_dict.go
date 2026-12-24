@@ -8,16 +8,14 @@ import (
 )
 
 type DefaultDict[T comparable] struct {
-	Version int // Unversioned gob files use the original whitespace rules.
-	Dict    map[T]int
-	Order   []T
+	Dict  map[T]int
+	Order []T
 }
 
 func NewDefaultDict[T comparable]() *DefaultDict[T] {
 	return &DefaultDict[T]{
-		Version: 1,
-		Dict:    make(map[T]int),
-		Order:   make([]T, 0),
+		Dict:  make(map[T]int),
+		Order: make([]T, 0),
 	}
 }
 

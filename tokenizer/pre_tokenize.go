@@ -6,8 +6,6 @@ import (
 	"unicode/utf8"
 )
 
-var legacyPattern = regexp.MustCompile(`'(?:[sdmt]|ll|ve|re)| ?\pL+| ?\pN+| ?[^\s\pL\pN]+|\s+`)
-
 // Python's regex module uses Unicode whitespace, including vertical tab and NEL.
 const whitespace = `\s\v\x{85}\pZ`
 

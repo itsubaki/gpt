@@ -33,3 +33,13 @@ func ExampleTrainBPE() {
 	// [105 110] 257
 	// [257 257] 258
 }
+
+func ExampleMerge() {
+	// p14
+	ids := []int{1, 2, 3, 1, 2}
+	merged := tokenizer.Merge(ids, tokenizer.Pair{1, 2}, 4)
+	fmt.Println(merged)
+
+	// Output:
+	// [4 3 4]
+}

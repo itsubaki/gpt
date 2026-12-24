@@ -97,13 +97,7 @@ func (t *BPETokenizer) Encode(inputText string) []int {
 			continue
 		}
 
-		var tokens []string
-		if t.mergeRules.Version == 0 {
-			tokens = legacyPattern.FindAllString(text, -1)
-		} else {
-			tokens = preTokenize(text)
-		}
-		for _, preToken := range tokens {
+		for _, preToken := range preTokenize(text) {
 			ids = append(ids, t.encode(preToken)...)
 		}
 	}
