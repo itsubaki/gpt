@@ -69,23 +69,23 @@ go run cmd/bpetrain/main.go -vocab-size 1000
 Training BPE 100%|██████████████████████████████| 743/743
 saved merge rules to testdata/merge_rules.gob
 ...
-995 -> "are"
-996 -> ")."
-997 -> " my"
-998 -> "emain"
+995 -> "cle"
+996 -> " on"
+997 -> " R"
+998 -> "ery"
 999 -> "<|endoftext|>"
 
 byte count: 6487033
-token count: 2640742
-compression ratio: 2.456519038967078
-encoding time: 1.459157917s
+token count: 2677398
+compression ratio: 2.4228870717017044
+encoding time: 1.295052208s
 saved tokens to testdata/tiny_codes.bin
 ```
 
 ```shell
 % make tokenize
 go run cmd/tokenize/main.go --text 'def is_prime(n: int) -> bool: return n >= 2 and all(n % i for i in range(2, int(n**0.5) + 1))'
-"def"(300) " is"(382) "_"( 95) "prime"(830) "("( 40) "n"(110) ":"( 58) " int"(888) ")"( 41) " -"(440) ">"( 62) " b"(358) "o"(111) "ol"(412) ":"( 58) " "( 32) "return"(301) " n"(289) " >"(523) "="( 61) " 2"(373) " and"(409) " all"(905) "("( 40) "n"(110) " %"(590) " i"(284) " for"(406) " i"(284) " in"(286) " range"(391) "("( 40) "2"( 50) ","( 44) " int"(888) "("( 40) "n"(110) "**"(910) "0"( 48)"."( 46) "5"( 53) ")"( 41) " +"(347) " 1"(313) "))"(376)
+"def"(304) " is"(381) "_"( 95) "prime"(973) "("( 40) "n"(110) ":"( 58) " int"(871) ")"( 41) " -"(447) ">"( 62) " b"(345) "o"(111) "ol"(419) ":"( 58) " return"(307) " n"(291) " >"(538) "="( 61) " 2"(371) " and"(411) " all"(895) "("( 40) "n"(110) " %"(596) " i"(274) " for"(318) " i"(274) " in"(290) " range"(393) "("( 40) "2"( 50) ","( 44) " int"(871) "("( 40) "n"(110) "**"(923) "0"( 48) "."( 46) "5"( 53) ")"( 41) " +"(347) " 1"(314) "))"(379)
 ```
 
 ## Pre-Training

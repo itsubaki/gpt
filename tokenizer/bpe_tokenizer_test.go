@@ -44,21 +44,13 @@ func ExampleBPETokenizer_Encode_preTokenize() {
 	}
 
 	// Output:
-	// [266 260 33]
+	// [83 97 121 260 33]
 	// Say hello!
-	// 266 -> "Say"
+	//  83 -> "S"
+	//  97 -> "a"
+	// 121 -> "y"
 	// 260 -> " hello"
 	//  33 -> "!"
-}
-
-func ExampleMerge() {
-	// p14
-	ids := []int{1, 2, 3, 1, 2}
-	merged := tokenizer.Merge(ids, tokenizer.Pair{1, 2}, 4)
-	fmt.Println(merged)
-
-	// Output:
-	// [4 3 4]
 }
 
 func ExampleReSplit() {
