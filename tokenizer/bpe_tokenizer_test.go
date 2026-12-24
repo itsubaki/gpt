@@ -1,7 +1,11 @@
 package tokenizer_test
 
 import (
+	"bytes"
+	"encoding/gob"
 	"fmt"
+	"slices"
+	"testing"
 
 	"github.com/itsubaki/gpt/tokenizer"
 )
@@ -44,11 +48,44 @@ func ExampleBPETokenizer_Encode_preTokenize() {
 	}
 
 	// Output:
-	// [266 260 33]
+	// [83 97 121 260 33]
 	// Say hello!
-	// 266 -> "Say"
+	//  83 -> "S"
+	//  97 -> "a"
+	// 121 -> "y"
 	// 260 -> " hello"
 	//  33 -> "!"
+}
+
+func TestWhitespaceAfterLoadingRules(t *testing.T) {
+	rules := tokenizer.NewDefaultDict[tokenizer.Pair]()
+	rules.Set(tokenizer.Pair{' ', 'x'}, 256)
+	var current, legacy bytes.Buffer
+	if err := rules.Save(&current); err != nil {
+		t.Fatal(err)
+	}
+	old := struct {
+		Dict  map[tokenizer.Pair]int
+		Order []tokenizer.Pair
+	}{rules.Dict, rules.Order}
+	if err := gob.NewEncoder(&legacy).Encode(old); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		data *bytes.Buffer
+		want []int
+	}{
+		{&current, []int{' ', 256}},
+		{&legacy, []int{' ', ' ', 'x'}},
+	} {
+		tok, err := tokenizer.NewBPETokenizerFrom(test.data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := tok.Encode("  x"); !slices.Equal(got, test.want) {
+			t.Errorf("got %v, want %v", got, test.want)
+		}
+	}
 }
 
 func ExampleMerge() {

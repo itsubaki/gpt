@@ -69,24 +69,26 @@ go run cmd/bpetrain/main.go -vocab-size 1000
 Training BPE 100%|██████████████████████████████| 743/743
 saved merge rules to testdata/merge_rules.gob
 ...
-995 -> "are"
-996 -> ")."
-997 -> " my"
-998 -> "emain"
+995 -> "cle"
+996 -> " on"
+997 -> " R"
+998 -> "ery"
 999 -> "<|endoftext|>"
 
 byte count: 6487033
-token count: 2640742
-compression ratio: 2.456519038967078
-encoding time: 1.459157917s
+token count: 2677398
+compression ratio: 2.4228870717017044
+encoding time: 1.295052208s
 saved tokens to testdata/tiny_codes.bin
 ```
 
 ```shell
 % make tokenize
 go run cmd/tokenize/main.go --text 'def is_prime(n: int) -> bool: return n >= 2 and all(n % i for i in range(2, int(n**0.5) + 1))'
-"def"(300) " is"(382) "_"( 95) "prime"(830) "("( 40) "n"(110) ":"( 58) " int"(888) ")"( 41) " -"(440) ">"( 62) " b"(358) "o"(111) "ol"(412) ":"( 58) " "( 32) "return"(301) " n"(289) " >"(523) "="( 61) " 2"(373) " and"(409) " all"(905) "("( 40) "n"(110) " %"(590) " i"(284) " for"(406) " i"(284) " in"(286) " range"(391) "("( 40) "2"( 50) ","( 44) " int"(888) "("( 40) "n"(110) "**"(910) "0"( 48)"."( 46) "5"( 53) ")"( 41) " +"(347) " 1"(313) "))"(376)
+"def"(304) " is"(381) "_"( 95) "prime"(973) "("( 40) "n"(110) ":"( 58) " int"(871) ")"( 41) " -"(447) ">"( 62) " b"(345) "o"(111) "ol"(419) ":"( 58) " return"(307) " n"(291) " >"(538) "="( 61) " 2"(371) " and"(411) " all"(895) "("( 40) "n"(110) " %"(596) " i"(274) " for"(318) " i"(274) " in"(290) " range"(393) "("( 40) "2"( 50) ","( 44) " int"(871) "("( 40) "n"(110) "**"(923) "0"( 48) "."( 46) "5"( 53) ")"( 41) " +"(347) " 1"(314) "))"(379)
 ```
+
+Newly trained BPE rules match CodeBot on `tiny_codes.txt` (743 merges and 2,677,398 token IDs). Existing Go checkpoints require their original merge rules. Loading an unversioned rules file selects the original whitespace handling.
 
 ## Pre-Training
 
@@ -198,14 +200,30 @@ accuracy: 100 %
 
 ## Notes
 
-The pretrained and SFT checkpoints were compared on next-token prediction using the same 512 Python code tokens from `testdata/tiny_codes.bin`. Eight evenly spaced windows were selected, each containing 64 target tokens and one preceding input token. Context was reset at the start of each window. At each position, the model received the preceding ground-truth tokens (teacher forcing), and its highest-scoring next token was compared with the actual next token.
+### Code completion before and after SFT
 
-| Checkpoint | Correct predictions | Next-token accuracy |
+Next-token accuracy on Python code fell after supervised fine-tuning (SFT) in both Go models and in the book's Python implementation. Each row compares the pretrained and SFT checkpoints on the same 512 target tokens across eight evenly spaced windows.
+
+| Model | Pretrained | After SFT |
 |---|---:|---:|
-| Pretrained GPT | 446/512 | 87.1% |
-| SFT | 312/512 | 60.9% |
+| Go, multi-head attention (MHA) | 446/512 (87.1%) | 312/512 (60.9%) |
+| Go, grouped-query attention (6 query heads, 2 KV heads) | 452/512 (88.3%) | 311/512 (60.7%) |
+| Python, CodeBot (MHA) | 404/512 (78.9%) | 329/512 (64.3%) |
 
-SFT updates all model parameters to predict responses to instructions, without mixing in the original pretraining objective. These updates can improve instruction following while reducing accuracy on raw code continuation. The observed drop is consistent with forgetting during fine-tuning, but this small evaluation does not establish its cause or demonstrate overfitting.
+Each window starts with one input token followed by 64 targets. Context resets at each window boundary. At each position, the model receives the preceding ground-truth tokens (teacher forcing). A prediction counts as correct when the highest-scoring token matches the next token in the corpus.
+
+The Go runs used `testdata/tiny_codes.bin`. The Python evaluation used the book's [CodeBot implementation](https://github.com/itsubaki/deep-learning-from-scratch-6/blob/c9b6e2ed531b08dd9f451a091a34e9645148e2e2/codebot/model.py) in evaluation mode with the [published checkpoints](https://huggingface.co/datasets/koki0702/zero-llm-data/tree/main/codebot) (`model_pretrain.pt` and `model_sft.pt`) and `codebot/tiny_codes.bin`. The Go scores above used the original Go tokenizer, which split whitespace differently. Compare checkpoints within each row.
+
+### Larger samples from the Python CodeBot corpus
+
+The drop persisted across two larger samples of 16,384 targets each. For each sample, window starts were evenly spaced from the first token to the last possible start for a full window.
+
+| Windows × targets per window | Pretrained | After SFT | Windows with lower accuracy after SFT |
+|---|---:|---:|---:|
+| 256 × 64 | 12,973/16,384 (79.2%) | 9,907/16,384 (60.5%) | 253/256 |
+| 64 × 256 | 14,138/16,384 (86.3%) | 10,026/16,384 (61.2%) | 64/64 |
+
+SFT updates all model parameters to predict responses to instructions, without mixing in the original pretraining objective. The drop in code completion accuracy is consistent with forgetting during fine-tuning, but these comparisons do not establish the cause or demonstrate overfitting.
 
 This measures next-token prediction with correct context, rather than the correctness of freely generated programs. The samples come from the pretraining corpus, so these results do not measure generalization to unseen code.
 

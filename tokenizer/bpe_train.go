@@ -2,6 +2,7 @@ package tokenizer
 
 import (
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -46,11 +47,11 @@ func TrainBPE(inputText string, vocabSize int, endToken ...string) *DefaultDict[
 			break
 		}
 
-		// find best pair
+		// CodeBot maximizes (frequency, first ID, second ID).
 		bestCount := -1
 		var bestPair Pair
 		for pair, count := range pairCounts.Seq2() {
-			if count > bestCount {
+			if count > bestCount || (count == bestCount && slices.Compare(pair[:], bestPair[:]) > 0) {
 				bestCount = count
 				bestPair = pair
 			}
