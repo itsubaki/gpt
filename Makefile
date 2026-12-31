@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-RELEASE_TAG ?= weights-v0
+RELEASE_TAG ?= weights-v0p1
 WEIGHTS := merge_rules.gob model_gpt.gob model_gpt_sft.gob model_gpt_grpo.gob
 
 test:
