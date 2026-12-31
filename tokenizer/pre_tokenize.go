@@ -21,8 +21,10 @@ func preTokenize(text string) []string {
 		if len(token) < len(text) && len(token) > size && unicode.IsSpace(last) {
 			token = token[:len(token)-size]
 		}
+
 		tokens = append(tokens, token)
 		text = text[len(token):]
 	}
+
 	return tokens
 }
