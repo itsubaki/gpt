@@ -17,7 +17,7 @@ func ExampleBlock() {
 
 	headDim := int(embedDim / numOfhead)
 	rope := function.RoPE(theta, headDim, contextLen)
-	block := L.Block(embedDim, numOfhead, rope)
+	block := L.Block(embedDim, numOfhead, numOfhead, rope)
 
 	x := variable.Randn([]int{batchSize, contextLen, embedDim})
 	output := block.First(x)

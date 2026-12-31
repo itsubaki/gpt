@@ -59,9 +59,8 @@ func (l *MultiHeadAttentionT) Forward(x ...*variable.Variable) []*variable.Varia
 	K = l.rope(l.offset)(K)
 
 	// cache
-	isFirstCall := l.kCache == nil
 	if l.useCache {
-		if isFirstCall {
+		if l.kCache == nil {
 			// first call, initialize cache
 			l.kCache = K
 			l.vCache = V
@@ -80,20 +79,21 @@ func (l *MultiHeadAttentionT) Forward(x ...*variable.Variable) []*variable.Varia
 	}
 
 	// QK^t/sqrt(d)
-	Kt := F.Transpose(0, 1, 3, 2)(K)                   // (B, H, D, C)
-	scores := F.MatMul(Q, Kt)                          // (B, H, C, D) @ (B, H, D, C) -> (B, H, C, C)
-	scores = F.MulC(1.0/math.Sqrt(float32(D)), scores) // (B, H, C, C)
+	T := K.Size(2)                                     // cached and current tokens
+	Kt := F.Transpose(0, 1, 3, 2)(K)                   // (B, H, D, T)
+	scores := F.MatMul(Q, Kt)                          // (B, H, C, D) @ (B, H, D, T) -> (B, H, C, T)
+	scores = F.MulC(1.0/math.Sqrt(float32(D)), scores) // (B, H, C, T)
 
-	// attention mask
-	if !l.useCache || isFirstCall {
-		mask := tensor.Tril(tensor.Ones[float32](C, C))
+	// Allow all cached tokens and only the current and earlier positions in this chunk.
+	if C > 1 {
+		mask := tensor.Tril(tensor.Ones[float32](C, T), T-C)
 		cond := func(m float32) bool { return m == 0 }
-		scores = F.MaskFill(mask, cond, math.Inf(-1))(scores) // (B, H, C, C)
+		scores = F.MaskFill(mask, cond, math.Inf(-1))(scores) // (B, H, C, T)
 	}
 
 	// (softmax(QK^t/sqrt(d))V)Wo
-	weights := F.Softmax(-1)(scores)         // (B, H, C, C)
-	hidden := F.MatMul(weights, V)           // (B, H, C, C) @ (B, H, C, D) -> (B, H, C, D)
+	weights := F.Softmax(-1)(scores)         // (B, H, C, T)
+	hidden := F.MatMul(weights, V)           // (B, H, C, T) @ (B, H, T, D) -> (B, H, C, D)
 	hidden = F.Transpose(0, 2, 1, 3)(hidden) // (B, H, C, D) -> (B, C, H, D)
 	hidden = F.Reshape(B, C, H*D)(hidden)    // (B, C, H*D)
 	output := l.Layers["Wo"].First(hidden)   // (B, C, E)

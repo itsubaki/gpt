@@ -7,16 +7,36 @@ import (
 	"github.com/itsubaki/gpt/function"
 )
 
-var _ L.Layer = (*BlockT)(nil)
+var (
+	_ L.Layer   = (*BlockT)(nil)
+	_ attention = (*MultiHeadAttentionT)(nil)
+	_ attention = (*GroupedQueryAttentionT)(nil)
+)
 
-func Block(embedDim, numOfHeads int, rope function.RoPEFunc) *BlockT {
+type attention interface {
+	L.Layer
+	ClearCache()
+	Eval()
+	Train()
+}
+
+// Block constructs a transformer block. numOfKVHeads must be positive and
+// divide numOfHeads. These conditions are not checked.
+func Block(embedDim, numOfHeads, numOfKVHeads int, rope function.RoPEFunc) *BlockT {
 	headDim := int(embedDim / numOfHeads)
+
 	return &BlockT{
 		Layers: L.Layers{
-			"norm1": RMSNorm(embedDim),                                       // instead of LayerNorm(embedDim)
-			"norm2": RMSNorm(embedDim),                                       // instead of LayerNorm(embedDim)
-			"attn":  MultiHeadAttention(embedDim, numOfHeads, headDim, rope), //
-			"ffn":   SwiGLU(embedDim),                                        // instead of FFN(ffDim, embedDim)
+			"norm1": RMSNorm(embedDim), // instead of LayerNorm(embedDim)
+			"norm2": RMSNorm(embedDim), // instead of LayerNorm(embedDim)
+			"ffn":   SwiGLU(embedDim),  // instead of FFN(ffDim, embedDim)
+			"attn": func() attention {
+				if numOfKVHeads == numOfHeads {
+					return MultiHeadAttention(embedDim, numOfHeads, headDim, rope)
+				}
+
+				return GroupedQueryAttention(embedDim, numOfHeads, numOfKVHeads, headDim, rope)
+			}(),
 		},
 	}
 }
@@ -51,13 +71,13 @@ func (l *BlockT) Forward(x ...*variable.Variable) []*variable.Variable {
 }
 
 func (l *BlockT) ClearCache() {
-	l.Layers["attn"].(*MultiHeadAttentionT).ClearCache()
+	l.Layers["attn"].(attention).ClearCache()
 }
 
 func (l *BlockT) Eval() {
-	l.Layers["attn"].(*MultiHeadAttentionT).Eval()
+	l.Layers["attn"].(attention).Eval()
 }
 
 func (l *BlockT) Train() {
-	l.Layers["attn"].(*MultiHeadAttentionT).Train()
+	l.Layers["attn"].(attention).Train()
 }

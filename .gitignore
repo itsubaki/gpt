@@ -37,6 +37,7 @@ testdata/tiny_codes.bin
 testdata/merge_rules.gob
 testdata/model_gpt.gob
 testdata/model_gpt.gob.min
+testdata/model_gpt.gob.checkpoint
 testdata/model_gpt_sft.gob
 testdata/model_gpt_sft.gob.min
 testdata/model_gpt_grpo.gob

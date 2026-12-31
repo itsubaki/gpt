@@ -61,3 +61,23 @@ func ExampleDataLoader_batch2() {
 	// variable[2 2]([0 1 1 2]) variable[2 2]([1 2 2 3])
 	// variable[2 2]([2 3 3 4]) variable[2 2]([3 4 4 5])
 }
+
+func ExampleNewDataLoaderFromState() {
+	dataset := dataloader.NewTokenDataset([]int{0, 1, 2, 3, 4, 5}, 2)
+	loader := &dataloader.DataLoader{
+		BatchSize: 1,
+		Dataset:   dataset,
+	}
+	loader.Batch()
+
+	resumed, err := dataloader.NewDataLoaderFromState(dataset, loader.State())
+	if err != nil {
+		panic(err)
+	}
+
+	x, y := resumed.Batch()
+	fmt.Println(x, y)
+
+	// Output:
+	// variable[1 2]([1 2]) variable[1 2]([2 3])
+}

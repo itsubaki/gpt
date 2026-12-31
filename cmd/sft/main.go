@@ -18,12 +18,10 @@ import (
 )
 
 func main() {
-	var contextLen int
 	var mergeRulesPath, modelPath, alpacaPath, sftModelPath string
 	var learningRate, beta1, beta2, weightDecay, clip float64
 	var maxIters, batchSize int
 	var usePProf bool
-	flag.IntVar(&contextLen, "context-len", 256, "maximum context length")
 	flag.Float64Var(&learningRate, "learning-rate", 3e-4, "learning rate")
 	flag.Float64Var(&beta1, "beta1", 0.9, "beta1 for AdamW optimizer")
 	flag.Float64Var(&beta2, "beta2", 0.999, "beta2 for AdamW optimizer")
@@ -94,7 +92,7 @@ func main() {
 		Dataset: dataloader.NewAlpacaDataset(
 			dataloader.MustLoadAlpaca(alpacaPath),
 			tokenizer.NewBPETokenizer(mergeRules),
-			contextLen,
+			m.MaxContextLen,
 		),
 	}
 
